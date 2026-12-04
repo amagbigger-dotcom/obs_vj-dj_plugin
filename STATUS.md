@@ -1,9 +1,9 @@
 # AKTUÁLIS FEJLESZTÉSI STÁTUSZ & SPRINT (STATUS)
 
-* **Legutolsó stabil mérföldkő:** Build #390 (GitHub Run folyamatban - Kétirányú MIDI Clock & Sync)
-* **Aktuális Git Commit:** előkészítés alatt
-* **Telepített bináris:** `C:\Program Files\obs-studio\obs-plugins\64bit\obs_dj-vj_plugin.dll` (1 487 360 bájt, 2026. 11. 27. 18:43)
-* **Bináris SHA256:** `2CA99DFB98858F9777087C208D7E5E2DEFF218207C6C90EBC7166D5D334F0634`
+* **Legutolsó stabil mérföldkő:** Build #390 (GitHub Run #47302517898 / Run #434 - Telepítve és ellenőrizve!)
+* **Aktuális Git Commit:** `5af4bbf`
+* **Telepített bináris:** `C:\Program Files\obs-studio\obs-plugins\64bit\obs_dj-vj_plugin.dll` (1 508 352 bájt)
+* **Bináris SHA256:** `A400BE8E17FD2B7897FA43B129DF3EA7B6681671C9F2EF832E624F1C4BE196A3`
 * **Kész bináris másolat:** `C:\Users\B166ER\Desktop\obs_dj-vj_plugin.dll`
 
 ---
@@ -28,6 +28,7 @@
 ## 2. Legutóbb Elkészült Funkciók (Build #313 – #390)
 * [x] **Kétirányú MIDI Clock & Külön Clock Portok (Build #390):**
   - `DeckPair::setExternalMidiBpm()`, `applySpeedSettings` újraindítás-védelem, külön `g_clock_in` / `g_clock_out` portok, `0xFA`/`0xFB`/`0xFC` transport kezelés, 24 PPQN akkumulátoros küldő, Settings Clock port választók és élő státusz monitor.
+  - Telepített bináris: 1 508 352 bájt, SHA256 `A400BE8E17FD2B7897FA43B129DF3EA7B6681671C9F2EF832E624F1C4BE196A3`.
 * [x] **1. Fluid Flow 3D Tisztítása & Beégetett Audio Reaktivitás Megszüntetése (Build #389):**
   - Törölve a közvetlen `kick_eff` és `high_energy` villogtatás; 8. paraméter lecserélve `edge_rim`-re (neon peremfény); 4. paraméter átalakítva `density`-re.
   - Telepített bináris: 1 487 360 bájt, SHA256 `2CA99DFB98858F9777087C208D7E5E2DEFF218207C6C90EBC7166D5D334F0634`.
@@ -375,9 +376,7 @@
 ---
 
 ## 3. Következő Lépés (Next Action)
-* [ ] **1. Lépés:** `vj_deck_source_a` leválasztása az OBS audió gráfjáról a `src/video/deck_source.cpp` fájlban (`deck_enum_active_sources` javítása), megszüntetve a 960 ms puffer-katasztrófát és recsegést.
-* [ ] **2. Lépés:** A `SettingsDialog::onSaveClicked()` és `DeckPair::setCueDeviceId` összekötése az azonnali hardveres végpont-váltásért.
-* [ ] **3. Lépés:** WASAPI 2-zónás kimenet beállítása (Master: `OUT 1-2`, CUE: `OUT 3-4`), vagy ASIO host motor integrációjának indítása.
+* [ ] Éles tesztelés az OBS Studio-ban külső MIDI Clock (DAW / `loopMIDI` / hardver) fogadásával (`EXT SYNC`) és küldésével (`SEND CLOCK`) a Beállítások -> MIDI fülön kiválasztott portokkal.
 
 ---
 
