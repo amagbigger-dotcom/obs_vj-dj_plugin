@@ -87,6 +87,8 @@ bool is_target_device(const char *device_name)
            name.find("dj") != std::string::npos;
 }
 
+void CALLBACK clock_in_proc(HMIDIIN, UINT, DWORD_PTR, DWORD_PTR, DWORD_PTR);
+
 void close_clock_in_locked()
 {
     if (g_clock_in) {
