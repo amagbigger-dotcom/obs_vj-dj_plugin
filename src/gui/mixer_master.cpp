@@ -403,12 +403,35 @@ void MixerMasterPanel::refresh()
             QSignalBlocker blocker(master_clock_ext_btn_);
             master_clock_ext_btn_->setChecked(is_ext_m);
         }
+        const bool rx_active = vdj_midi_is_clock_in_receiving();
+        const QString rx_dev = QString::fromStdString(vdj_midi_get_clock_in_device_name());
+        if (rx_active) {
+            master_clock_ext_btn_->setToolTip(
+                QStringLiteral("Külső MIDI Clock aktív: %1 BPM (%2)")
+                    .arg(vdj_midi_get_clock_in_bpm(), 0, 'f', 2)
+                    .arg(rx_dev.isEmpty() ? QStringLiteral("MIDI IN") : rx_dev));
+        } else if (!rx_dev.isEmpty()) {
+            master_clock_ext_btn_->setToolTip(
+                QStringLiteral("Külső MIDI Clock szinkron (Várakozás 0xF8 jelre: %1)").arg(rx_dev));
+        } else {
+            master_clock_ext_btn_->setToolTip(
+                QStringLiteral("Külső MIDI Clock szinkron (Nincs megnyitott MIDI Clock IN port - Beállítások -> MIDI)"));
+        }
     }
     if (master_clock_send_btn_) {
         const bool is_send = vdj_midi_is_clock_send();
         if (master_clock_send_btn_->isChecked() != is_send) {
             QSignalBlocker blocker(master_clock_send_btn_);
             master_clock_send_btn_->setChecked(is_send);
+        }
+        const bool tx_ready = vdj_midi_is_clock_out_connected();
+        const QString tx_dev = QString::fromStdString(vdj_midi_get_clock_out_device_name());
+        if (tx_ready) {
+            master_clock_send_btn_->setToolTip(
+                QStringLiteral("MIDI Clock küldés (24 PPQN + Start/Stop) -> %1").arg(tx_dev));
+        } else {
+            master_clock_send_btn_->setToolTip(
+                QStringLiteral("Nincs megnyitott MIDI kimeneti port! Válassz portot a Beállítások -> MIDI fülön."));
         }
     }
     if (master_clock_bpm_edit_ && !master_clock_bpm_edit_->hasFocus()) {

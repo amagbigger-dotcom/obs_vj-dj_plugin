@@ -446,6 +446,9 @@ public:
 
     void setMasterClockBpm(double bpm) noexcept;
     double masterClockBpm() const noexcept;
+    void setExternalMidiBpm(double bpm) noexcept;
+    double externalMidiBpm() const noexcept;
+    bool isExternalMidiClockActive() const noexcept;
     double effectiveMasterBpm() const noexcept;
 
     void setSync(int deck_idx, bool sync_enabled);
@@ -516,6 +519,8 @@ private:
     std::atomic<int> slot_fx_types_[4]{0, 1, 2, 3};
     std::atomic<int> master_mode_{0};
     std::atomic<double> master_clock_bpm_{128.0};
+    std::atomic<double> external_midi_bpm_{128.0};
+    std::atomic<int64_t> last_ext_clock_ms_{0};
     std::atomic<int> loop_beat_idx_a_{EngineLoop::DEFAULT_LOOP_INDEX};
     std::atomic<int> loop_beat_idx_b_{EngineLoop::DEFAULT_LOOP_INDEX};
 

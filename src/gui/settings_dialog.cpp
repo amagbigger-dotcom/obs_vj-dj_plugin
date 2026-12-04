@@ -102,6 +102,8 @@ void SettingsDialog::loadSettings()
     // MIDI
     g_config.midi_input_device = obj.value(QStringLiteral("midi_input_device")).toString();
     g_config.midi_output_device = obj.value(QStringLiteral("midi_output_device")).toString();
+    g_config.midi_clock_input_device = obj.value(QStringLiteral("midi_clock_input_device")).toString();
+    g_config.midi_clock_output_device = obj.value(QStringLiteral("midi_clock_output_device")).toString();
     g_config.active_preset = obj.value(QStringLiteral("active_preset")).toString(QStringLiteral("Traktor Kontrol S2 MK3"));
 
     // General
@@ -196,6 +198,8 @@ void SettingsDialog::saveSettings()
 
     obj[QStringLiteral("midi_input_device")] = g_config.midi_input_device;
     obj[QStringLiteral("midi_output_device")] = g_config.midi_output_device;
+    obj[QStringLiteral("midi_clock_input_device")] = g_config.midi_clock_input_device;
+    obj[QStringLiteral("midi_clock_output_device")] = g_config.midi_clock_output_device;
     obj[QStringLiteral("active_preset")] = g_config.active_preset;
 
     obj[QStringLiteral("language")] = g_config.language;
@@ -383,6 +387,10 @@ void SettingsDialog::onSaveClicked()
             }
         }
     }
+
+    // Apply dedicated MIDI Clock IN / OUT devices immediately
+    vdj_midi_open_clock_input_device_by_name(g_config.midi_clock_input_device.toStdString());
+    vdj_midi_open_clock_output_device_by_name(g_config.midi_clock_output_device.toStdString());
 
     accept();
 }

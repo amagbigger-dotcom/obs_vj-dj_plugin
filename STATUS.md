@@ -1,7 +1,7 @@
 # AKTUÁLIS FEJLESZTÉSI STÁTUSZ & SPRINT (STATUS)
 
-* **Legutolsó stabil mérföldkő:** Build #389 (GitHub Run #46043542142 / Run #432 - Telepítve és igazoltan működik!)
-* **Aktuális Git Commit:** `e4ae0d6`
+* **Legutolsó stabil mérföldkő:** Build #390 (GitHub Run folyamatban - Kétirányú MIDI Clock & Sync)
+* **Aktuális Git Commit:** előkészítés alatt
 * **Telepített bináris:** `C:\Program Files\obs-studio\obs-plugins\64bit\obs_dj-vj_plugin.dll` (1 487 360 bájt, 2026. 11. 27. 18:43)
 * **Bináris SHA256:** `2CA99DFB98858F9777087C208D7E5E2DEFF218207C6C90EBC7166D5D334F0634`
 * **Kész bináris másolat:** `C:\Users\B166ER\Desktop\obs_dj-vj_plugin.dll`
@@ -9,19 +9,25 @@
 ---
 
 ## 1. Jelenlegi Fókusz / Sprint
-* **Fő cél:** 1. Fluid Flow 3D Tisztítása & Beégetett Audio Reaktivitás Megszüntetése (Build #389):
-  1. **Beégetett Háttér-Audio Villogás Eltávolítása:**
-     - A shader HLSL-jéből törölve a hardkódolt `kick_eff` szorzás és a közvetlen `high_energy * 0.35` színvillogtatás.
-     - Amikor minden csúszka alaphelyzetben van (`mod_mode = 0` / Kézi, `depth = 0`), a shader **100%-ban statikus és nyugodt**, a Beat érzékenység potméter semmit nem csinál a háttérben.
-  2. **8. Paraméter Cseréje:**
-     - A kaotikus koordináta-ugrálást okozó `turbulence` (Örvénylés) helyett bevezetve az **`edge_rim` (Peremfény / Edge Rim)**.
-     - Tiszta neon körvonalat rajzol a folyadék peremére, ami magas/közép modulációra gyönyörűen és ugrásmentesen szikrázik.
-  3. **4. Paraméter Átalakítása:**
-     - `pulse` helyett **`density` (Folyadék Tömeg / Density)**, ami Bass Pulse-ra lélegezteti a folyadéktestet.
+* **Fő cél:** Kétirányú MIDI Clock Fogadás (`EXT SYNC`) & Küldés (`SEND CLOCK`) Javítása (Build #390):
+  1. **Külön Clock IN / OUT Portok & LED-mentes Clock Busz (`src/controllers/midi_handler.*`):**
+     - Különválasztott `g_clock_in` és `g_clock_out` portkezelés (vagy megosztás a fő kontrollerrel WinMM `MMSYSERR_ALLOCATED` ütközés nélkül).
+     - A Clock OUT portra kizárólag órajel (`0xF8`, `0xFA`, `0xFC`) megy ki, LED visszajelzés nem zavarja a DAW-t/szintit.
+  2. **Master-Clock Központú `EXT SYNC` (`DeckPair::MASTER_EXT_MIDI`):**
+     - Bejövő `0xF8` (24 PPQN) tickek simítva és hiszterézissel frissítik a `DeckPair::setExternalMidiBpm()`-et; a Mixer marad a központi Master, a `SYNC`-elt deckek felveszik a tempót, `obs_source_update` felesleges újraindítása nélkül (`syncToBpm` speed-változás guard).
+     - `0xFA`/`0xFB`/`0xFC` Start/Continue/Stop kezelése mindkét `isSync()` deckre.
+  3. **Pontos 24 PPQN MIDI Clock Küldés (`SEND CLOCK`):**
+     - `clock_sender_loop()` a `DeckPair::effectiveMasterBpm()` tempóját követi (`vj_active_deck()` helyett).
+     - `0xFA` (Start) és `0xFC` (Stop) küldése kapcsoláskor és leállításkor.
+     - Fázis-akkumulátoros időzítés `timeBeginPeriod(1)` védelemmel.
+  4. **Beállítások & Élő Állapotjelzés:**
+     - Új `MIDI Clock Bemenet (EXT SYNC)` és `MIDI Clock Kimenet (SEND CLOCK)` választók + élő BPM/állapot kijelző a `SettingsMidiTab`-on és a Mixer gombok tooltipjén.
 
 ---
 
-## 2. Legutóbb Elkészült Funkciók (Build #313 – #389)
+## 2. Legutóbb Elkészült Funkciók (Build #313 – #390)
+* [x] **Kétirányú MIDI Clock & Külön Clock Portok (Build #390):**
+  - `DeckPair::setExternalMidiBpm()`, `applySpeedSettings` újraindítás-védelem, külön `g_clock_in` / `g_clock_out` portok, `0xFA`/`0xFB`/`0xFC` transport kezelés, 24 PPQN akkumulátoros küldő, Settings Clock port választók és élő státusz monitor.
 * [x] **1. Fluid Flow 3D Tisztítása & Beégetett Audio Reaktivitás Megszüntetése (Build #389):**
   - Törölve a közvetlen `kick_eff` és `high_energy` villogtatás; 8. paraméter lecserélve `edge_rim`-re (neon peremfény); 4. paraméter átalakítva `density`-re.
   - Telepített bináris: 1 487 360 bájt, SHA256 `2CA99DFB98858F9777087C208D7E5E2DEFF218207C6C90EBC7166D5D334F0634`.

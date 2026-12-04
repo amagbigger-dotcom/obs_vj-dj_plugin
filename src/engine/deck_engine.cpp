@@ -1358,7 +1358,9 @@ void DeckPlayer::syncToBpm(double target_bpm)
     const int target_speed = std::clamp(
         static_cast<int>(std::round((target_bpm / base) * 100.0)),
         50, 150);
-    applySpeedSettings(target_speed);
+    if (target_speed != speed_percent_.load(std::memory_order_relaxed)) {
+        applySpeedSettings(target_speed);
+    }
     // Maintain sync flag and exact unrounded target bpm even after applySpeedSettings
     is_sync_.store(true, std::memory_order_relaxed);
     playback_bpm_.store(target_bpm, std::memory_order_relaxed);
@@ -2049,15 +2051,22 @@ void DeckPair::setMasterMode(int mode) noexcept
 {
     const int old_mode = master_mode_.load(std::memory_order_relaxed);
     if (mode == MASTER_CLOCK && old_mode != MASTER_CLOCK) {
-        // Amikor Deckről váltunk át Master Clockra, átvesszük az aktív tempót
+        // Amikor Deckről vagy EXT MIDI-ről váltunk át Master Clockra, átvesszük az aktív tempót
         double cur_tempo = 0.0;
         if (old_mode == MASTER_DECK_A && vj_deck_a()) cur_tempo = vj_deck_a()->effectiveBpm();
         else if (old_mode == MASTER_DECK_B && vj_deck_b()) cur_tempo = vj_deck_b()->effectiveBpm();
+        else if (old_mode == MASTER_EXT_MIDI) cur_tempo = external_midi_bpm_.load(std::memory_order_relaxed);
         else if (vj_deck_a() && vj_deck_a()->isPlaying()) cur_tempo = vj_deck_a()->effectiveBpm();
         else if (vj_deck_b() && vj_deck_b()->isPlaying()) cur_tempo = vj_deck_b()->effectiveBpm();
 
         if (cur_tempo > 30.0) {
             master_clock_bpm_.store(cur_tempo, std::memory_order_relaxed);
+        }
+    } else if (mode == MASTER_EXT_MIDI && old_mode != MASTER_EXT_MIDI && !isExternalMidiClockActive()) {
+        // Seed initial external BPM with current master tempo until incoming ticks arrive
+        const double seed = effectiveMasterBpm();
+        if (seed > 30.0) {
+            external_midi_bpm_.store(std::clamp(seed, 40.0, 300.0), std::memory_order_relaxed);
         }
     }
 
@@ -2093,10 +2102,36 @@ double DeckPair::masterClockBpm() const noexcept
     return master_clock_bpm_.load(std::memory_order_relaxed);
 }
 
+void DeckPair::setExternalMidiBpm(double bpm) noexcept
+{
+    const double clamped = std::clamp(bpm, 40.0, 300.0);
+    external_midi_bpm_.store(clamped, std::memory_order_relaxed);
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    last_ext_clock_ms_.store(now_ms, std::memory_order_relaxed);
+}
+
+double DeckPair::externalMidiBpm() const noexcept
+{
+    return external_midi_bpm_.load(std::memory_order_relaxed);
+}
+
+bool DeckPair::isExternalMidiClockActive() const noexcept
+{
+    const int64_t last_ms = last_ext_clock_ms_.load(std::memory_order_relaxed);
+    if (last_ms <= 0)
+        return false;
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    return (now_ms - last_ms) < 1500;
+}
+
 double DeckPair::effectiveMasterBpm() const noexcept
 {
     const int mode = master_mode_.load(std::memory_order_relaxed);
-    const double clk = master_clock_bpm_.load(std::memory_order_relaxed);
+    const double clk = (mode == MASTER_EXT_MIDI)
+        ? external_midi_bpm_.load(std::memory_order_relaxed)
+        : master_clock_bpm_.load(std::memory_order_relaxed);
     const bool da_p = vj_deck_a() ? vj_deck_a()->isPlaying() : false;
     const double da_bpm = vj_deck_a() ? vj_deck_a()->effectiveBpm() : 128.0;
     const bool db_p = vj_deck_b() ? vj_deck_b()->isPlaying() : false;
@@ -2121,7 +2156,9 @@ void DeckPair::setSync(int deck_idx, bool sync_enabled)
         }
 
         const int mode = master_mode_.load(std::memory_order_relaxed);
-        const double clk = master_clock_bpm_.load(std::memory_order_relaxed);
+        const double clk = (mode == MASTER_EXT_MIDI)
+            ? external_midi_bpm_.load(std::memory_order_relaxed)
+            : master_clock_bpm_.load(std::memory_order_relaxed);
         const bool other_master = other ? other->isMaster() : false;
         const bool other_playing = other ? other->isPlaying() : false;
         const double other_eff = other ? other->effectiveBpm() : 128.0;
@@ -2223,7 +2260,7 @@ void DeckPair::updateSync()
             target_bpm = db->effectiveBpm();
         }
         const double diff = std::abs(da->effectiveBpm() - target_bpm);
-        if (diff > 0.001) da->syncToBpm(target_bpm);
+        if (diff > 0.01) da->syncToBpm(target_bpm);
     }
     if (db->isSync() && !db->isMaster()) {
         double target_bpm = master_bpm;
@@ -2237,7 +2274,7 @@ void DeckPair::updateSync()
             target_bpm = da->effectiveBpm();
         }
         const double diff = std::abs(db->effectiveBpm() - target_bpm);
-        if (diff > 0.001) db->syncToBpm(target_bpm);
+        if (diff > 0.01) db->syncToBpm(target_bpm);
     }
 }
 

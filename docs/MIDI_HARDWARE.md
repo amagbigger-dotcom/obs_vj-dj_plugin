@@ -70,3 +70,10 @@ sequenceDiagram
 
 ### 4.1. Visszaugrás-védelem (Jitter Protection):
 Amikor a felhasználó egérrel mozgat egy csúszkát a képernyőn, a `!isSliderDown()` vizsgálat megakadályozza, hogy a háttérben érkező időzítő felülírja a csúszka pozícióját, garantálva a sima, akadásmentes egérmozgást.
+
+---
+
+## 5. KÉTIRÁNYÚ MIDI CLOCK ÉS KÜLÖN CLOCK PORT ARCHITEKTÚRA
+* **Dedikált Clock IN/OUT támogatás:** A fő kontroller MIDI portoktól függetlenül külön `MIDI Clock Bemenet (EXT SYNC)` és `MIDI Clock Kimenet (SEND CLOCK)` választható a Beállításokban (pl. virtuális `loopMIDI` port DAW-hoz, miközben a kontroller LED visszajelzése zavartalan marad). Ha a port üresen marad, a fő MIDI IN/OUT eszközzel osztozik dupla nyitás nélkül.
+* **Fogadás (`EXT SYNC` / `MASTER_EXT_MIDI`):** A beérkező `0xF8` (24 PPQN) tickekből szűrt külső BPM közvetlenül a `DeckPair::setExternalMidiBpm()`-et frissíti; a Mixer marad a Deckek Mastere, és az `updateSync()` elosztja a tempót minden `SYNC`-elt deckre. `0xFA` (Start) / `0xFB` (Continue) / `0xFC` (Stop) parancsok `MASTER_EXT_MIDI` módban vezérlik a `SYNC`-elt deckek lejátszását.
+* **Küldés (`SEND CLOCK`):** A `clock_sender_loop()` `timeBeginPeriod(1)` és fázis-akkumulátoros időzítés mellett a `DeckPair::effectiveMasterBpm()` tempóján küld 24 PPQN `0xF8` üzeneteket, valamint `0xFA` (Start) / `0xFC` (Stop) parancsokat a `SEND CLOCK` kapcsolásakor.

@@ -61,6 +61,8 @@ struct PluginSettingsConfig {
     // MIDI
     QString midi_input_device = "";
     QString midi_output_device = "";
+    QString midi_clock_input_device = "";
+    QString midi_clock_output_device = "";
     QString active_preset = "Traktor Kontrol S2 MK3";
 
     // Language & General

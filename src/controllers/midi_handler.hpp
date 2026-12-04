@@ -20,6 +20,13 @@ bool vdj_midi_is_learning();
 // Two-way MIDI Clock
 void vdj_midi_set_clock_send(bool enable);
 bool vdj_midi_is_clock_send();
+bool vdj_midi_open_clock_input_device_by_name(const std::string &name);
+bool vdj_midi_open_clock_output_device_by_name(const std::string &name);
+bool vdj_midi_is_clock_in_receiving();
+double vdj_midi_get_clock_in_bpm();
+std::string vdj_midi_get_clock_in_device_name();
+bool vdj_midi_is_clock_out_connected();
+std::string vdj_midi_get_clock_out_device_name();
 
 std::vector<std::string> vdj_midi_get_input_devices();
 bool vdj_midi_open_input_device(int device_id);

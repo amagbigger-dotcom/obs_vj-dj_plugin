@@ -14,6 +14,7 @@
 #include <QHeaderView>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QTimer>
 
 SettingsMidiTab::SettingsMidiTab(QWidget *parent)
     : QWidget(parent)
@@ -52,6 +53,12 @@ SettingsMidiTab::SettingsMidiTab(QWidget *parent)
             }
         }, Qt::QueuedConnection);
     });
+
+    // Setup live clock status refresh timer
+    clock_status_timer_ = new QTimer(this);
+    connect(clock_status_timer_, &QTimer::timeout, this, &SettingsMidiTab::updateClockStatus);
+    clock_status_timer_->start(250);
+    updateClockStatus();
 }
 
 void SettingsMidiTab::setupUi()
@@ -83,10 +90,32 @@ void SettingsMidiTab::setupUi()
     });
     hw_grid->addWidget(midi_out_combo_, 1, 1, 1, 2);
 
-    hw_grid->addWidget(new QLabel(QStringLiteral("Gyári Kontroller Térkép (Mapping):"), hw_group), 2, 0);
+    hw_grid->addWidget(new QLabel(QStringLiteral("MIDI Clock Bemenet (EXT SYNC):"), hw_group), 2, 0);
+    midi_clock_in_combo_ = new QComboBox(hw_group);
+    connect(midi_clock_in_combo_, QOverload<int>::of(&QComboBox::activated), this, [this](int idx) {
+        if (idx >= 0) {
+            const QString dev = midi_clock_in_combo_->itemData(idx).toString();
+            vdj_midi_open_clock_input_device_by_name(dev.toStdString());
+            updateClockStatus();
+        }
+    });
+    hw_grid->addWidget(midi_clock_in_combo_, 2, 1, 1, 2);
+
+    hw_grid->addWidget(new QLabel(QStringLiteral("MIDI Clock Kimenet (SEND CLOCK):"), hw_group), 3, 0);
+    midi_clock_out_combo_ = new QComboBox(hw_group);
+    connect(midi_clock_out_combo_, QOverload<int>::of(&QComboBox::activated), this, [this](int idx) {
+        if (idx >= 0) {
+            const QString dev = midi_clock_out_combo_->itemData(idx).toString();
+            vdj_midi_open_clock_output_device_by_name(dev.toStdString());
+            updateClockStatus();
+        }
+    });
+    hw_grid->addWidget(midi_clock_out_combo_, 3, 1, 1, 2);
+
+    hw_grid->addWidget(new QLabel(QStringLiteral("Gyári Kontroller Térkép (Mapping):"), hw_group), 4, 0);
     preset_combo_ = new QComboBox(hw_group);
     connect(preset_combo_, QOverload<int>::of(&QComboBox::activated), this, &SettingsMidiTab::onMidiPresetChanged);
-    hw_grid->addWidget(preset_combo_, 2, 1);
+    hw_grid->addWidget(preset_combo_, 4, 1);
 
     auto *preset_btn_layout = new QHBoxLayout();
     auto *export_btn = new QPushButton(QStringLiteral("📥 Export JSON"), hw_group);
@@ -96,12 +125,17 @@ void SettingsMidiTab::setupUi()
     auto *import_btn = new QPushButton(QStringLiteral("📤 Import JSON"), hw_group);
     connect(import_btn, &QPushButton::clicked, this, &SettingsMidiTab::onImportClicked);
     preset_btn_layout->addWidget(import_btn);
-    hw_grid->addLayout(preset_btn_layout, 2, 2);
+    hw_grid->addLayout(preset_btn_layout, 4, 2);
 
-    hw_grid->addWidget(new QLabel(QStringLiteral("Élő MIDI Visszajelzés:"), hw_group), 3, 0);
+    hw_grid->addWidget(new QLabel(QStringLiteral("Élő MIDI Visszajelzés:"), hw_group), 5, 0);
     midi_activity_lbl_ = new QLabel(QStringLiteral("⚪ Várakozás bemeneti MIDI jelre..."), hw_group);
     midi_activity_lbl_->setStyleSheet(QStringLiteral("color: #64748b; font-size: 11px;"));
-    hw_grid->addWidget(midi_activity_lbl_, 3, 1, 1, 2);
+    hw_grid->addWidget(midi_activity_lbl_, 5, 1, 1, 2);
+
+    hw_grid->addWidget(new QLabel(QStringLiteral("MIDI Clock Állapot:"), hw_group), 6, 0);
+    midi_clock_status_lbl_ = new QLabel(QStringLiteral("⚪ Clock állapot inicializálása..."), hw_group);
+    midi_clock_status_lbl_->setStyleSheet(QStringLiteral("color: #64748b; font-size: 11px;"));
+    hw_grid->addWidget(midi_clock_status_lbl_, 6, 1, 1, 2);
 
     layout->addWidget(hw_group);
 
@@ -138,6 +172,8 @@ void SettingsMidiTab::populateDevices()
 {
     const QSignalBlocker blockerIn(midi_in_combo_);
     const QSignalBlocker blockerOut(midi_out_combo_);
+    const QSignalBlocker blockerClkIn(midi_clock_in_combo_);
+    const QSignalBlocker blockerClkOut(midi_clock_out_combo_);
 
     midi_in_combo_->clear();
     const auto midi_in = vdj_midi_get_input_devices();
@@ -157,6 +193,24 @@ void SettingsMidiTab::populateDevices()
     } else {
         for (const auto &dev : midi_out) midi_out_combo_->addItem(QString::fromStdString(dev));
         midi_out_combo_->setEnabled(true);
+    }
+
+    if (midi_clock_in_combo_) {
+        midi_clock_in_combo_->clear();
+        midi_clock_in_combo_->addItem(QStringLiteral("(Fő MIDI bemenettel azonos)"), QStringLiteral(""));
+        for (const auto &dev : midi_in) {
+            const QString name = QString::fromStdString(dev);
+            midi_clock_in_combo_->addItem(name, name);
+        }
+    }
+
+    if (midi_clock_out_combo_) {
+        midi_clock_out_combo_->clear();
+        midi_clock_out_combo_->addItem(QStringLiteral("(Fő MIDI kimenettel azonos)"), QStringLiteral(""));
+        for (const auto &dev : midi_out) {
+            const QString name = QString::fromStdString(dev);
+            midi_clock_out_combo_->addItem(name, name);
+        }
     }
 }
 
@@ -288,6 +342,8 @@ void SettingsMidiTab::applyConfig(const PluginSettingsConfig &cfg)
 {
     const QSignalBlocker blockerIn(midi_in_combo_);
     const QSignalBlocker blockerOut(midi_out_combo_);
+    const QSignalBlocker blockerClkIn(midi_clock_in_combo_);
+    const QSignalBlocker blockerClkOut(midi_clock_out_combo_);
     const QSignalBlocker blockerPreset(preset_combo_);
 
     if (!cfg.midi_input_device.isEmpty()) {
@@ -306,6 +362,16 @@ void SettingsMidiTab::applyConfig(const PluginSettingsConfig &cfg)
         if (idx >= 0) midi_out_combo_->setCurrentIndex(idx);
     }
 
+    if (midi_clock_in_combo_) {
+        int c_in = midi_clock_in_combo_->findData(cfg.midi_clock_input_device);
+        midi_clock_in_combo_->setCurrentIndex(c_in >= 0 ? c_in : 0);
+    }
+
+    if (midi_clock_out_combo_) {
+        int c_out = midi_clock_out_combo_->findData(cfg.midi_clock_output_device);
+        midi_clock_out_combo_->setCurrentIndex(c_out >= 0 ? c_out : 0);
+    }
+
     int p_idx = preset_combo_->findData(cfg.active_preset);
     if (p_idx >= 0) {
         preset_combo_->setCurrentIndex(p_idx);
@@ -321,11 +387,53 @@ void SettingsMidiTab::applyConfig(const PluginSettingsConfig &cfg)
         }
         refreshLearnTable();
     }
+    updateClockStatus();
 }
 
 void SettingsMidiTab::readConfig(PluginSettingsConfig &cfg)
 {
-    cfg.midi_input_device = midi_in_combo_->currentText();
-    cfg.midi_output_device = midi_out_combo_->currentText();
+    cfg.midi_input_device = midi_in_combo_->isEnabled() ? midi_in_combo_->currentText() : QString();
+    cfg.midi_output_device = midi_out_combo_->isEnabled() ? midi_out_combo_->currentText() : QString();
+    cfg.midi_clock_input_device = midi_clock_in_combo_ ? midi_clock_in_combo_->currentData().toString() : QString();
+    cfg.midi_clock_output_device = midi_clock_out_combo_ ? midi_clock_out_combo_->currentData().toString() : QString();
     cfg.active_preset = preset_combo_->currentData().toString();
+}
+
+void SettingsMidiTab::updateClockStatus()
+{
+    if (!midi_clock_status_lbl_)
+        return;
+
+    const bool rx_active = vdj_midi_is_clock_in_receiving();
+    const double rx_bpm = vdj_midi_get_clock_in_bpm();
+    const QString rx_dev = QString::fromStdString(vdj_midi_get_clock_in_device_name());
+
+    const bool tx_enabled = vdj_midi_is_clock_send();
+    const bool tx_ready = vdj_midi_is_clock_out_connected();
+    const QString tx_dev = QString::fromStdString(vdj_midi_get_clock_out_device_name());
+
+    QString in_part;
+    if (rx_dev.isEmpty()) {
+        in_part = QStringLiteral("🔴 IN: Nincs port");
+    } else if (rx_active) {
+        in_part = QStringLiteral("🟢 IN: %1 BPM (%2)").arg(rx_bpm, 0, 'f', 2).arg(rx_dev);
+    } else {
+        in_part = QStringLiteral("⚪ IN: Várakozás 0xF8 jelre (%1)").arg(rx_dev);
+    }
+
+    QString out_part;
+    if (!tx_ready) {
+        out_part = QStringLiteral("🔴 OUT: Nincs port");
+    } else if (tx_enabled) {
+        out_part = QStringLiteral("🟢 OUT: Küldés aktív (%1)").arg(tx_dev);
+    } else {
+        out_part = QStringLiteral("⚪ OUT: Kész (%1)").arg(tx_dev);
+    }
+
+    midi_clock_status_lbl_->setText(in_part + QStringLiteral("   |   ") + out_part);
+    if (rx_active || (tx_enabled && tx_ready)) {
+        midi_clock_status_lbl_->setStyleSheet(QStringLiteral("color: #22c55e; font-weight: bold; font-size: 11px;"));
+    } else {
+        midi_clock_status_lbl_->setStyleSheet(QStringLiteral("color: #94a3b8; font-size: 11px;"));
+    }
 }
